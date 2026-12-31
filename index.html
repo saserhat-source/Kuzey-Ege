@@ -61,18 +61,11 @@ button:disabled{opacity:.5;cursor:wait}
 .note{font-size:11px;color:var(--muted);line-height:1.55}
 .modal{position:fixed;inset:0;background:#020a12d9;display:none;align-items:center;justify-content:center;padding:12px;z-index:20}
 .modal.show{display:flex}
-.modalbox{max-width:700px;width:100%;max-height:90vh;overflow:auto;background:#0b2032;border:1px solid #34748b;border-radius:18px;padding:18px;box-shadow:0 25px 80px #0009}
+.modalbox{max-width:720px;width:100%;max-height:90vh;overflow:auto;background:#0b2032;border:1px solid #34748b;border-radius:18px;padding:18px;box-shadow:0 25px 80px #0009}
 .modalhead{display:flex;justify-content:space-between;gap:12px;position:sticky;top:-18px;background:#0b2032;padding:5px 0 12px;z-index:2;border-bottom:1px solid #1d3c52}
 .detail{background:#102b40;border:1px solid #23465d;border-radius:12px;padding:12px;margin:10px 0}
 .foot{text-align:center;color:#718da2;font-size:11px;padding:20px 0}
 a{color:var(--cyan)}
-.forecast-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:12px}
-.forecast-card{background:#071a2a;border:1px solid #244158;border-radius:14px;padding:13px;min-width:0}
-.forecast-card h3{font-size:15px}
-.forecast-score{font-size:30px;font-weight:900;margin:10px 0 3px;line-height:1}
-.forecast-metrics{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:12px 0}
-.forecast-metrics div{background:#102b40;padding:8px;border-radius:8px;font-size:11px}
-.forecast-best{border-top:1px solid #244158;padding-top:10px;margin-top:10px;font-size:12px;line-height:1.45}
 .win-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .win-select{background:#071b2b;border:1px solid #315066;color:var(--text);padding:7px 10px;border-radius:10px;font-size:12px;font-weight:700;max-width:100%}
 .win-meta{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
@@ -90,8 +83,14 @@ a{color:var(--cyan)}
 .detail-forecast-score{font-size:32px;font-weight:900;line-height:1;margin:5px 0}
 .detail-forecast-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:10px 0}
 .detail-forecast-grid div{background:#071a2a;border-radius:9px;padding:9px;font-size:12px}
-@media(max-width:850px){.metrics{grid-template-columns:repeat(3,1fr)}.grid{grid-template-columns:repeat(2,1fr)}.simgrid{grid-template-columns:repeat(2,1fr)}.forecast-grid{grid-template-columns:1fr}}
-@media(max-width:640px){.win-hours{grid-template-columns:repeat(6,minmax(0,1fr))}}
+.hourly-strip{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;margin-top:10px}
+.hour-cell{background:#071a2a;border:1px solid #1b3b52;border-radius:9px;padding:7px 4px;text-align:center;font-size:10px;line-height:1.35;cursor:pointer}
+.hour-cell.peak{border-color:var(--green);background:#0c2e35}
+.hour-cell.good{border-color:#2b8fa3}
+.hour-cell.active{outline:2px solid var(--cyan)}
+.hour-focus{background:#071a2a;border:1px solid #234760;border-radius:10px;padding:10px;margin-top:10px;font-size:12px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+@media(max-width:850px){.metrics{grid-template-columns:repeat(3,1fr)}.grid{grid-template-columns:repeat(2,1fr)}.simgrid{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:640px){.win-hours{grid-template-columns:repeat(6,minmax(0,1fr))}.hourly-strip{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:560px){body{padding:10px 9px 30px}.panel{padding:13px}.metrics{grid-template-columns:repeat(2,1fr)}.grid{grid-template-columns:1fr}.simgrid{grid-template-columns:1fr 1fr}.sectionhead{align-items:start;flex-direction:column}.actions{width:100%}.detail-day{font-size:11px;padding:9px 3px}}
 </style>
 </head>
@@ -151,12 +150,6 @@ a{color:var(--cyan)}
   <div id="windowHours" class="win-hours"></div>
 </section>
 
-<section class="panel" id="forecastPanel">
-  <div class="top"><div><h2>📅 Önümüzdeki 3 Gün – Av Tahmini</h2><div class="sub">Güncel tarihten başlayan günlük hava, deniz ve balık aktivitesi analizi</div></div><span id="forecastBadge" class="status">3 GÜNLÜK TAHMİN</span></div>
-  <div id="forecastStatus" class="note" style="margin:12px 0">Tahmin verileri bekleniyor...</div>
-  <div id="forecastCards" class="forecast-grid"></div>
-</section>
-
 <section class="panel">
   <div class="sectionhead" style="margin-top:0"><div><h2>Meraları hedef avına göre sırala</h2></div><span id="count" class="sub">-- mera</span></div>
   <div class="filters">
@@ -210,59 +203,51 @@ const SPOT_WINDOW_BIAS={
   gulpinar:{night:5,dawn:11,dusk:11,mid:-6,note:'Akıntı hattında gün dönümleri'},
   babakale:{night:8,dawn:12,dusk:10,mid:-5,note:'Derin burunda akıntı ve şafak/gece'}
 };
-let live={},forecasts={},manual=false,sim={dir:'Poyraz',wind:18,pressure:1012,trend:'düşüyor',wave:0.7,temp:16,time:'safak',moon:'Yeni Ay'},filter={q:'',fish:'Tümü',tech:'Tümü',sort:'desc'};
-let activeDetailSpotId=null,activeDetailDay=1;
+let live={},forecasts={},hourlyForecasts={},manual=false,sim={dir:'Poyraz',wind:18,pressure:1012,trend:'düşüyor',wave:0.7,temp:16,time:'safak',moon:'Yeni Ay'},filter={q:'',fish:'Tümü',tech:'Tümü',sort:'desc'};
+let activeDetailSpotId=null,activeDetailDay=1,activeDetailHour=6;
 const $=id=>document.getElementById(id),clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const windName=d=>['Yıldız','Poyraz','Gündoğusu','Keşişleme','Kıble','Lodos','Batı','Karayel'][Math.round((((d%360)+360)%360)/45)%8];
 const scoreClass=n=>n>=80?'good':n>=60?'mid':'bad';
 const getTrend=diff=>diff<=-1.2?'düşüyor':diff>=1.2?'yükseliyor':'sabit';
 function localDateKey(date){const y=date.getFullYear(),m=String(date.getMonth()+1).padStart(2,'0'),d=String(date.getDate()).padStart(2,'0');return`${y}-${m}-${d}`}
 function dayDate(offset){const d=new Date();d.setHours(12,0,0,0);d.setDate(d.getDate()+offset);return d}
-function dayLabel(offset,withShortDate=false){const d=dayDate(offset);const wk=d.toLocaleDateString('tr-TR',{weekday:'long'});const base=offset===1?'Yarın':wk;return withShortDate?`${base} · ${d.toLocaleDateString('tr-TR',{day:'numeric',month:'short'})}`:base}
+function dayLabel(offset){const d=dayDate(offset);return offset===1?'Yarın':d.toLocaleDateString('tr-TR',{weekday:'long'})}
+function slotForHour(h){return h>=5&&h<9?'safak':h>=9&&h<16?'gunici':h>=16&&h<20?'gunbatimi':'gece'}
 function moonInfo(date){const known=Date.UTC(2000,0,6,18,14),syn=29.530588853*86400000,age=(((date.getTime()-known)%syn)+syn)%syn/86400000,illum=(1-Math.cos(2*Math.PI*age/29.530588853))/2;const name=age<1.85||age>27.68?'Yeni Ay':age<5.5?'Hilal':age<9.2?'İlk Dördün':age<16.6?'Dolunay':age<24?'Son Dördün':'Hilal';return{name,illum:Math.round(illum*100)}}
-function timeSlot(){const h=new Date().getHours();return h>=5&&h<9?'safak':h>=9&&h<16?'gunici':h>=16&&h<20?'gunbatimi':'gece'}
+function timeSlot(){return slotForHour(new Date().getHours())}
 function condition(s){if(manual)return{...sim,source:'SIM',gust:Math.round(sim.wind*1.3),air:14,cloud:40};const v=live[s.id];return v?{...v,time:timeSlot(),moon:moonInfo(new Date()).name,source:'LIVE'}:{dir:'Poyraz',wind:18,pressure:1013,trend:'sabit',wave:0.5,temp:null,air:14,cloud:40,time:timeSlot(),moon:moonInfo(new Date()).name,source:'YEDEK',gust:24}}
 function calcScore(s,c){let w=s.ideal.includes(c.dir)?27:s.bad.includes(c.dir)?9:18;w+=c.wind<=24?3:c.wind>35?-12:-4;w=clamp(w,4,30);let p=(c.pressure>=1006&&c.pressure<=1018)?18:14;p+=c.trend==='düşüyor'?7:c.trend==='sabit'?3:-2;p=clamp(p,5,25);let wave=s.fresh?(c.wind<=20?22:14):(c.wave>=s.wave[0]&&c.wave<=s.wave[1]?24:14);let t=['safak','gunbatimi'].includes(c.time)?17:c.time==='gece'?15:9;const total=clamp(w+p+wave+t,15,98);const fish=s.fish.map(([name,base])=>({name,score:clamp(Math.round(base*(total/78)),12,96)})).sort((a,b)=>b.score-a.score);return{total,w,p,wave,t,fish}}
 function evaluate(s){const c=condition(s);return{c,...calcScore(s,c)}}
 
-function getForecastForSpot(s,offset){
-  const date=dayDate(offset),key=localDateKey(date),liveF=forecasts[s.id]?.[key];
-  const base=condition(s);
-  const dirs=['Poyraz','Karayel','Lodos','Batı','Yıldız','Gündoğusu'];
-  const trends=['düşüyor','sabit','yükseliyor'];
-  const fallback=liveF||{
-    dir:dirs[(offset+s.name.length)%dirs.length],
-    wind:Math.max(6,Math.round((base.wind||16)+(offset-1)*3)),
-    pressure:Math.round((base.pressure||1013)+(offset===1?-2:offset===2?1:3)),
-    trend:trends[(offset+s.id.length)%trends.length],
-    wave:s.fresh?0:Number(Math.max(0.2,(base.wave||0.6)+(offset-1)*0.15).toFixed(1)),
-    air:(base.air??14)+(offset-1),
-    cloud:Math.min(95,Math.max(10,(base.cloud??40)+(offset-2)*12)),
-    seaTemp:s.fresh?null:(base.temp??15)
-  };
-  const c={...fallback,time:'safak',moon:moonInfo(date).name,source:liveF?'FORECAST':'MODEL'};
-  return{date,key,label:dayLabel(offset),f:fallback,c,res:calcScore(s,c),isLive:Boolean(liveF)};
-}
-
-function renderForecast(){
-  const el=$('forecastCards'),st=$('forecastStatus'),days=[];
-  for(let d=1;d<=3;d++){
-    const dt=dayDate(d),moon=moonInfo(dt);
-    const rows=spots.map(s=>{const pack=getForecastForSpot(s,d);return pack?{s,f:pack.f,res:pack.res,isLive:pack.isLive}:null}).filter(Boolean);
-    if(!rows.length)continue;
-    rows.sort((a,b)=>b.res.total-a.res.total);
-    const best=rows[0],avg=Math.round(rows.reduce((a,x)=>a+x.res.total,0)/rows.length),wind=Math.round(rows.reduce((a,x)=>a+x.f.wind,0)/rows.length),press=Math.round(rows.reduce((a,x)=>a+x.f.pressure,0)/rows.length),mar=rows.filter(x=>!x.s.fresh),wave=mar.length?(mar.reduce((a,x)=>a+x.f.wave,0)/mar.length).toFixed(1):'--';
-    days.push({label:dayLabel(d,true),moon,best,avg,wind,press,wave,isLive:rows.some(x=>x.isLive)});
+function getHourlyForSpotDay(s,offset){
+  const date=dayDate(offset),key=localDateKey(date),moon=moonInfo(date).name;
+  const raw=hourlyForecasts[s.id]?.[key];
+  if(raw&&raw.length){
+    return raw.map((row,h)=>{
+      const trend=h>=3&&row.pressure!=null&&raw[h-3].pressure!=null?getTrend(row.pressure-raw[h-3].pressure):'sabit';
+      const c={dir:row.dir,wind:row.wind,pressure:row.pressure,trend,wave:row.wave,time:slotForHour(h),moon,source:'FORECAST'};
+      return{hour:h,dir:row.dir,wind:row.wind,wave:row.wave,pressure:row.pressure,trend,air:row.air,seaTemp:row.seaTemp,res:calcScore(s,c),isLive:true};
+    });
   }
-  if(!days.length){st.textContent='3 günlük tahmin verisi henüz gelmedi.';el.innerHTML='';return}
-  st.textContent=days[0].isLive?'Günlük ortalama ve en iyi mera tahmini (Open-Meteo).':'Canlı gün verisi bekleniyor; mevcut koşuldan türetilmiş model tahmini gösteriliyor.';
-  el.innerHTML=days.map(d=>`<article class="forecast-card"><div class="top"><h3>${d.label}</h3><span class="pill">${d.moon.name}</span></div><div class="forecast-score ${scoreClass(d.avg)}">${d.avg}<span class="sub">/100</span></div><div class="forecast-metrics"><div>💨 ${d.best.f.dir} · ${d.wind} km/sa</div><div>🌊 ${d.wave} m</div><div>📊 ${d.press} hPa</div><div>↕️ ${d.best.f.trend}</div></div><div class="forecast-best"><b>🏆 ${d.best.s.name}</b> (${d.best.res.total})<br>🎯 ${d.best.res.fish.slice(0,2).map(x=>x.name).join(', ')}</div></article>`).join('');
+  const base=condition(s),dirs=['Poyraz','Karayel','Lodos','Batı','Yıldız','Gündoğusu'],bias=SPOT_WINDOW_BIAS[s.id]||{night:6,dawn:9,dusk:9,mid:-6};
+  return Array.from({length:24},(_,h)=>{
+    const wind=Math.max(4,Math.round((base.wind||16)+Math.sin((h-14)*Math.PI/12)*5+(offset-1)*2));
+    const wave=s.fresh?0:Number(Math.max(0.1,(base.wave||0.6)+Math.sin((h-15)*Math.PI/12)*0.22+(offset-1)*0.1).toFixed(1));
+    const pressure=Math.round((base.pressure||1013)+Math.cos(h*Math.PI/12)*2+(offset-1));
+    const dir=dirs[(offset+h+s.name.length)%dirs.length];
+    const trend=h<12?'düşüyor':h<18?'sabit':'yükseliyor';
+    const c={dir,wind,pressure,trend,wave,time:slotForHour(h),moon,source:'MODEL'};
+    const sc=calcScore(s,c);
+    const b=(h>=21||h<=4?bias.night:0)+(h>=5&&h<=8?bias.dawn:0)+(h>=17&&h<=20?bias.dusk:0)+(h>=11&&h<=15?bias.mid:0);
+    sc.total=clamp(sc.total+Math.round(b*0.5),15,98);
+    return{hour:h,dir,wind,wave,pressure,trend,air:(base.air??14)+Math.sin((h-14)*Math.PI/12)*3,seaTemp:s.fresh?null:(base.temp??15),res:sc,isLive:false};
+  });
 }
 
 function initWindowSelect(){const sel=$('windowSpot');if(!sel||sel.options.length>1)return;spots.forEach(s=>sel.add(new Option(s.name,s.id)));sel.onchange=()=>render()}
 function renderChart(c,activeSpot){initWindowSelect();const sel=$('windowSpot'),chosenId=sel?.value||'auto',s=(chosenId!=='auto'&&spots.find(x=>x.id===chosenId))||activeSpot||spots[0],sc=chosenId==='auto'?c:evaluate(s).c,bias=SPOT_WINDOW_BIAS[s.id]||{night:6,dawn:9,dusk:9,mid:-6,note:'Genel kıyı penceresi'};const vals=Array.from({length:24},(_,h)=>{const dawn=Math.exp(-Math.pow(h-6.5,2)/5.2)*30,dusk=Math.exp(-Math.pow(h-18,2)/5.5)*33,isNight=h>=21||h<=4,isMid=h>=11&&h<=15,b=(isNight?bias.night:0)+(h>=5&&h<=8?bias.dawn:0)+(h>=17&&h<=20?bias.dusk:0)+(isMid?bias.mid:0),pBonus=sc.trend==='düşüyor'?6:sc.trend==='yükseliyor'?-3:1,mBonus=sc.moon==='Yeni Ay'?6:sc.moon==='Dolunay'&&isNight?4:2;return Math.round(clamp(44+dawn+dusk+b+pBonus+mBonus,18,98))});const peakVal=Math.max(...vals),peakH=vals.indexOf(peakVal),windows=[];let start=null;for(let h=0;h<24;h++){if(vals[h]>=75&&start===null)start=h;if((vals[h]<75||h===23)&&start!==null){const end=vals[h]>=75?24:h;windows.push(`${String(start).padStart(2,'0')}:00–${String(end%24).padStart(2,'0')}:00`);start=null}}$('windowMeta').innerHTML=`<span class="win-chip">📍 <b>${s.name}</b></span><span class="win-chip">⚡ En iyi saat: <b>${String(peakH).padStart(2,'0')}:00 (${peakVal})</b></span><span class="win-chip">🕒 Verimli pencere: <b>${windows.join(' · ')||'Genel orta'}</b></span><span class="win-chip">${bias.note}</span>`;const pts=vals.map((v,h)=>`${28+h*29},${145-v*1.15}`).join(' ');$('chart').innerHTML=`<svg class="chart" viewBox="0 0 730 170" preserveAspectRatio="none"><rect x="28" y="8" width="116" height="142" fill="#38d5e812"/><rect x="492" y="8" width="116" height="142" fill="#45d49a12"/><polyline points="${pts}" fill="none" stroke="#38d5e8" stroke-width="3"/><circle cx="${28+peakH*29}" cy="${145-peakVal*1.15}" r="5" fill="#45d49a"/>${[0,6,12,18,23].map(h=>`<text x="${28+h*29}" y="166" fill="#8ca6ba" font-size="10" text-anchor="middle">${String(h).padStart(2,'0')}</text>`).join('')}</svg>`;$('windowHours').innerHTML=vals.map((v,h)=>`<div class="win-h ${v>=80?'peak':v>=68?'good':''}"><div>${String(h).padStart(2,'0')}</div><b>${v}</b></div>`).join('')}
 
-function render(){$('todayDate').textContent=new Date().toLocaleDateString('tr-TR',{weekday:'long',day:'numeric',month:'long',year:'numeric'});const rows=spots.map(s=>({s,e:evaluate(s)})).sort((a,b)=>filter.sort==='desc'?b.e.total-a.e.total:a.e.total-b.e.total),best=rows[0];$('mBest').textContent=best.s.name;$('mBestScore').textContent=`İndeks ${best.e.total}/100`;$('mWind').textContent=`${best.e.c.dir} · ${Math.round(rows.reduce((a,x)=>a+x.e.c.wind,0)/rows.length)} km/sa`;$('mWindSub').textContent='Ortalama rüzgâr';$('mPressure').textContent=`${Math.round(rows.reduce((a,x)=>a+x.e.c.pressure,0)/rows.length)} hPa`;$('mTrend').textContent=best.e.c.trend;const mar=rows.filter(x=>!x.s.fresh);$('mWave').textContent=(mar.reduce((a,x)=>a+x.e.c.wave,0)/mar.length).toFixed(1)+' m';const temps=rows.map(x=>x.e.c.temp).filter(x=>typeof x==='number');$('mTemp').textContent=`${temps.length?(temps.reduce((a,b)=>a+b,0)/temps.length).toFixed(1):'--'}° / ${Math.round(rows.reduce((a,x)=>a+x.e.c.air,0)/rows.length)}°`;$('mCloud').textContent=`Bulut ${Math.round(rows.reduce((a,x)=>a+x.e.c.cloud,0)/rows.length)}%`;const m=moonInfo(new Date());$('mMoon').textContent=m.name;$('mMoonIll').textContent=`Aydınlanma ${m.illum}%`;const filtered=rows.filter(({s})=>(filter.fish==='Tümü'||s.fish.some(f=>f[0]===filter.fish))&&(filter.tech==='Tümü'||s.tech.includes(filter.tech))&&(!filter.q||(s.name+' '+s.sub).toLocaleLowerCase('tr').includes(filter.q.toLocaleLowerCase('tr'))));$('count').textContent=filtered.length+'/'+spots.length+' mera';$('spots').innerHTML=filtered.map(({s,e})=>{const c=e.c;return`<article class="card" data-id="${s.id}"><div class="cardhead"><div><span class="pill">${s.type}</span><span class="pill">${c.source}</span><h3>${s.name}</h3><div class="sub">${s.sub}</div></div><div class="score ${scoreClass(e.total)}">${e.total}<div class="sub">/100</div></div></div><div class="bar"><span style="width:${e.total}%"></span></div><div class="stats"><div>💨 ${c.dir} ${Math.round(c.wind)}</div><div>🌊 ${s.fresh?'Tatlı su':c.wave.toFixed(1)+' m'}</div><div>📊 ${Math.round(c.pressure)}</div></div><div class="fishrow">${e.fish.slice(0,4).map(f=>`<span class="fish">${f.name} <b class="${scoreClass(f.score)}">${f.score}</b></span>`).join('')}</div></article>`}).join('');document.querySelectorAll('.card').forEach(el=>el.addEventListener('click',()=>detail(el.dataset.id)));renderChart(best.e.c,best.s);renderForecast()}
+function render(){$('todayDate').textContent=new Date().toLocaleDateString('tr-TR',{weekday:'long',day:'numeric',month:'long',year:'numeric'});const rows=spots.map(s=>({s,e:evaluate(s)})).sort((a,b)=>filter.sort==='desc'?b.e.total-a.e.total:a.e.total-b.e.total),best=rows[0];$('mBest').textContent=best.s.name;$('mBestScore').textContent=`İndeks ${best.e.total}/100`;$('mWind').textContent=`${best.e.c.dir} · ${Math.round(rows.reduce((a,x)=>a+x.e.c.wind,0)/rows.length)} km/sa`;$('mWindSub').textContent='Ortalama rüzgâr';$('mPressure').textContent=`${Math.round(rows.reduce((a,x)=>a+x.e.c.pressure,0)/rows.length)} hPa`;$('mTrend').textContent=best.e.c.trend;const mar=rows.filter(x=>!x.s.fresh);$('mWave').textContent=(mar.reduce((a,x)=>a+x.e.c.wave,0)/mar.length).toFixed(1)+' m';const temps=rows.map(x=>x.e.c.temp).filter(x=>typeof x==='number');$('mTemp').textContent=`${temps.length?(temps.reduce((a,b)=>a+b,0)/temps.length).toFixed(1):'--'}° / ${Math.round(rows.reduce((a,x)=>a+x.e.c.air,0)/rows.length)}°`;$('mCloud').textContent=`Bulut ${Math.round(rows.reduce((a,x)=>a+x.e.c.cloud,0)/rows.length)}%`;const m=moonInfo(new Date());$('mMoon').textContent=m.name;$('mMoonIll').textContent=`Aydınlanma ${m.illum}%`;const filtered=rows.filter(({s})=>(filter.fish==='Tümü'||s.fish.some(f=>f[0]===filter.fish))&&(filter.tech==='Tümü'||s.tech.includes(filter.tech))&&(!filter.q||(s.name+' '+s.sub).toLocaleLowerCase('tr').includes(filter.q.toLocaleLowerCase('tr'))));$('count').textContent=filtered.length+'/'+spots.length+' mera';$('spots').innerHTML=filtered.map(({s,e})=>{const c=e.c;return`<article class="card" data-id="${s.id}"><div class="cardhead"><div><span class="pill">${s.type}</span><span class="pill">${c.source}</span><h3>${s.name}</h3><div class="sub">${s.sub}</div></div><div class="score ${scoreClass(e.total)}">${e.total}<div class="sub">/100</div></div></div><div class="bar"><span style="width:${e.total}%"></span></div><div class="stats"><div>💨 ${c.dir} ${Math.round(c.wind)}</div><div>🌊 ${s.fresh?'Tatlı su':c.wave.toFixed(1)+' m'}</div><div>📊 ${Math.round(c.pressure)}</div></div><div class="fishrow">${e.fish.slice(0,4).map(f=>`<span class="fish">${f.name} <b class="${scoreClass(f.score)}">${f.score}</b></span>`).join('')}</div></article>`}).join('');document.querySelectorAll('.card').forEach(el=>el.addEventListener('click',()=>detail(el.dataset.id)));renderChart(best.e.c,best.s)}
 
 function renderDetailForecast(){
   const s=spots.find(x=>x.id===activeDetailSpotId);
@@ -271,16 +256,46 @@ function renderDetailForecast(){
     const date=dayDate(offset),dateText=date.toLocaleDateString('tr-TR',{day:'numeric',month:'short'});
     return`<button type="button" class="detail-day ${activeDetailDay===offset?'active':''}" data-day="${offset}"><b>${dayLabel(offset)}</b><span>${dateText}</span></button>`;
   }).join('');
-  const data=getForecastForSpot(s,activeDetailDay);
-  const f=data.f,r=data.res,moon=moonInfo(data.date);
-  const body=`<div class="detail"><div class="top"><div><div class="eyebrow">${data.label} tahmini · ${data.isLive?'Open-Meteo':'Model'}</div><div class="detail-forecast-score ${scoreClass(r.total)}">${r.total}<span class="sub">/100 av puanı</span></div></div><span class="pill">${moon.name} · %${moon.illum}</span></div><div class="detail-forecast-grid"><div>💨 <b>Rüzgâr</b><br>${f.dir} · ${f.wind} km/sa</div><div>🌊 <b>Dalga</b><br>${s.fresh?'Tatlı su':f.wave.toFixed(1)+' m'}</div><div>📊 <b>Basınç</b><br>${f.pressure} hPa (${f.trend})</div><div>🌡️ <b>Hava</b><br>${Math.round(f.air)}°C · Bulut %${Math.round(f.cloud)}</div><div>🌊 <b>Su sıcaklığı</b><br>${s.fresh||f.seaTemp==null?'Veri yok':f.seaTemp.toFixed(1)+'°C'}</div><div>🎯 <b>Günlük değerlendirme</b><br>${r.total>=80?'Güçlü koşullar':r.total>=60?'Orta koşullar':'Zorlayıcı koşullar'}</div></div><b>🐟 Hedef balıklar</b><div class="fishrow">${r.fish.slice(0,5).map(x=>`<span class="fish">${x.name} <b class="${scoreClass(x.score)}">${x.score}</b></span>`).join('')}</div><div class="detail"><b>🎣 Takım önerisi</b><p>${s.gear}</p></div><div class="note">${data.isLive?'Seçili günün saatlik Open-Meteo ortalaması.':'Canlı gün verisi henüz gelmediği için mevcut koşuldan türetilmiş yedek model tahmini.'}</div></div>`;
-  $('detailForecast').innerHTML=`<div class="eyebrow">3 günlük mera tahmini</div><div class="detail-days">${tabs}</div>${body}`;
-  document.querySelectorAll('.detail-day').forEach(btn=>btn.addEventListener('click',()=>{activeDetailDay=Number(btn.dataset.day);renderDetailForecast()}));
+  const hours=getHourlyForSpotDay(s,activeDetailDay);
+  const peak=hours.reduce((a,b)=>b.res.total>a.res.total?b:a,hours[0]);
+  const cur=hours.find(h=>h.hour===activeDetailHour)||peak;
+  const avgScore=Math.round(hours.reduce((a,h)=>a+h.res.total,0)/hours.length);
+  const moon=moonInfo(dayDate(activeDetailDay));
+  const strip=hours.map(h=>`<button type="button" class="hour-cell ${h.res.total>=80?'peak':h.res.total>=68?'good':''} ${h.hour===cur.hour?'active':''}" data-h="${h.hour}"><div><b>${String(h.hour).padStart(2,'0')}:00</b></div><div class="${scoreClass(h.res.total)}">${h.res.total}</div><div>${h.wind} km</div></button>`).join('');
+  $('detailForecast').innerHTML=`
+    <div class="eyebrow">Gün seç · Saat bazlı analiz</div>
+    <div class="detail-days">${tabs}</div>
+    <div class="detail">
+      <div class="top">
+        <div>
+          <div class="eyebrow">${dayLabel(activeDetailDay)} · ${cur.isLive?'Open-Meteo Saatlik':'Model Saatlik'}</div>
+          <div class="detail-forecast-score ${scoreClass(cur.res.total)}">${cur.res.total}<span class="sub">/100 (${String(cur.hour).padStart(2,'0')}:00)</span></div>
+        </div>
+        <div style="text-align:right">
+          <span class="pill">Gün ort. ${avgScore}</span>
+          <span class="pill">Zirve ${String(peak.hour).padStart(2,'0')}:00 (${peak.res.total})</span>
+          <span class="pill">${moon.name}</span>
+        </div>
+      </div>
+      <div class="detail-forecast-grid">
+        <div>💨 <b>Rüzgâr</b><br>${cur.dir} · ${Math.round(cur.wind)} km/sa</div>
+        <div>🌊 <b>Dalga</b><br>${s.fresh?'Tatlı su':cur.wave.toFixed(1)+' m'}</div>
+        <div>📊 <b>Basınç</b><br>${Math.round(cur.pressure)} hPa (${cur.trend})</div>
+        <div>🌡️ <b>Hava / Su</b><br>${Math.round(cur.air)}°C / ${s.fresh||cur.seaTemp==null?'--':cur.seaTemp.toFixed(1)+'°C'}</div>
+      </div>
+      <div class="hourly-strip">${strip}</div>
+      <div class="hour-focus">
+        <span>🎯 <b>Öne çıkan balıklar:</b> ${cur.res.fish.slice(0,3).map(x=>`${x.name} (${x.score})`).join(', ')}</span>
+        <span class="note">Saate dokunarak detayı değiştir</span>
+      </div>
+    </div>`;
+  document.querySelectorAll('.detail-day').forEach(btn=>btn.addEventListener('click',()=>{activeDetailDay=Number(btn.dataset.day);activeDetailHour=6;renderDetailForecast()}));
+  document.querySelectorAll('.hour-cell').forEach(btn=>btn.addEventListener('click',()=>{activeDetailHour=Number(btn.dataset.h);renderDetailForecast()}));
 }
 
-function detail(id){const s=spots.find(x=>x.id===id),e=evaluate(s),c=e.c;activeDetailSpotId=id;activeDetailDay=1;$('dName').textContent=s.name;$('dSub').textContent=`${s.sub} · ${s.depth}`;$('dBody').innerHTML=`<div class="detail"><b>Rüzgâr:</b> ${c.dir} ${Math.round(c.wind)} km/sa · <b>Basınç:</b> ${Math.round(c.pressure)} hPa (${c.trend})</div><div class="detail"><b>Takım:</b> ${s.gear}</div><div class="detail"><b>Not:</b> ${s.note}</div><div id="detailForecast"></div><a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${s.lat},${s.lon}">Haritada aç ↗</a>`;$('modal').classList.add('show');renderDetailForecast()}
+function detail(id){const s=spots.find(x=>x.id===id),e=evaluate(s),c=e.c;activeDetailSpotId=id;activeDetailDay=1;activeDetailHour=6;$('dName').textContent=s.name;$('dSub').textContent=`${s.sub} · ${s.depth}`;$('dBody').innerHTML=`<div class="detail"><b>Rüzgâr:</b> ${c.dir} ${Math.round(c.wind)} km/sa · <b>Basınç:</b> ${Math.round(c.pressure)} hPa (${c.trend})</div><div class="detail"><b>Takım:</b> ${s.gear}</div><div class="detail"><b>Not:</b> ${s.note}</div><div id="detailForecast"></div><a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${s.lat},${s.lon}">Haritada aç ↗</a>`;$('modal').classList.add('show');renderDetailForecast()}
 
-async function fetchLive(){manual=false;const st=$('status'),btn=$('refresh');btn.disabled=true;st.className='status';st.innerHTML='<i class="dot"></i> Çekiliyor...';try{await Promise.all(spots.map(async s=>{const wUrl=`https://api.open-meteo.com/v1/forecast?latitude=${s.lat}&longitude=${s.lon}&current=temperature_2m,cloud_cover,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m&hourly=temperature_2m,cloud_cover,pressure_msl,wind_speed_10m,wind_direction_10m&forecast_days=4&timezone=Europe%2FIstanbul`;const mUrl=`https://marine-api.open-meteo.com/v1/marine?latitude=${s.lat}&longitude=${s.lon}&current=wave_height,sea_surface_temperature&hourly=wave_height,sea_surface_temperature&forecast_days=4&timezone=Europe%2FIstanbul`;const[w,m]=await Promise.all([fetch(wUrl).then(r=>r.ok?r.json():null).catch(()=>null),s.fresh?null:fetch(mUrl).then(r=>r.ok?r.json():null).catch(()=>null)]);if(!w?.current)return;const cur=w.current,times=w.hourly?.time||[],pArr=w.hourly?.pressure_msl||[],wArr=w.hourly?.wind_speed_10m||[],dArr=w.hourly?.wind_direction_10m||[],wvArr=m?.hourly?.wave_height||[],airArr=w.hourly?.temperature_2m||[],cloudArr=w.hourly?.cloud_cover||[],seaArr=m?.hourly?.sea_surface_temperature||[];const idx=times.findIndex(t=>t.startsWith((cur.time||'').slice(0,13)));const pDiff=idx>=3&&pArr[idx]!=null&&pArr[idx-3]!=null?pArr[idx]-pArr[idx-3]:0;live[s.id]={dir:windName(cur.wind_direction_10m??0),wind:cur.wind_speed_10m??18,gust:cur.wind_gusts_10m??24,pressure:cur.pressure_msl??1013,trend:getTrend(pDiff),wave:s.fresh?0:(m?.current?.wave_height??0.5),temp:s.fresh?null:(m?.current?.sea_surface_temperature??null),air:cur.temperature_2m??14,cloud:cur.cloud_cover??40};const map={};times.forEach((t,i)=>{const k=t.slice(0,10);(map[k]||(map[k]={w:[],d:[],p:[],wv:[],air:[],cloud:[],sea:[]})).w.push(wArr[i]);map[k].d.push(dArr[i]);map[k].p.push(pArr[i]);map[k].wv.push(wvArr[i]);map[k].air.push(airArr[i]);map[k].cloud.push(cloudArr[i]);map[k].sea.push(seaArr[i])});forecasts[s.id]={};Object.entries(map).forEach(([k,v])=>{const avg=a=>{const clean=a.filter(x=>x!=null&&!Number.isNaN(x));return clean.length?clean.reduce((x,y)=>x+y,0)/clean.length:null};const pFirst=v.p.find(x=>x!=null),pLast=[...v.p].reverse().find(x=>x!=null);forecasts[s.id][k]={dir:windName(avg(v.d)??0),wind:Math.round(avg(v.w)??0),pressure:Math.round(avg(v.p)??1013),trend:getTrend((pLast??1013)-(pFirst??1013)),wave:s.fresh?0:Number((avg(v.wv)??0).toFixed(1)),air:avg(v.air)??14,cloud:avg(v.cloud)??40,seaTemp:s.fresh?null:avg(v.sea)}})}));const n=Object.keys(live).length;st.className=n?'status ok':'status';st.innerHTML=`<i class="dot"></i> ${n?`Canlı (${n}/${spots.length})`:'Yedek mod'}`;$('updated').textContent=new Date().toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'})}catch{st.className='status';st.innerHTML='<i class="dot"></i> Hata'}finally{btn.disabled=false;render();if(activeDetailSpotId&&$('modal').classList.contains('show'))renderDetailForecast()}}
+async function fetchLive(){manual=false;const st=$('status'),btn=$('refresh');btn.disabled=true;st.className='status';st.innerHTML='<i class="dot"></i> Çekiliyor...';try{await Promise.all(spots.map(async s=>{const wUrl=`https://api.open-meteo.com/v1/forecast?latitude=${s.lat}&longitude=${s.lon}&current=temperature_2m,cloud_cover,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m&hourly=temperature_2m,cloud_cover,pressure_msl,wind_speed_10m,wind_direction_10m&forecast_days=4&timezone=Europe%2FIstanbul`;const mUrl=`https://marine-api.open-meteo.com/v1/marine?latitude=${s.lat}&longitude=${s.lon}&current=wave_height,sea_surface_temperature&hourly=wave_height,sea_surface_temperature&forecast_days=4&timezone=Europe%2FIstanbul`;const[w,m]=await Promise.all([fetch(wUrl).then(r=>r.ok?r.json():null).catch(()=>null),s.fresh?null:fetch(mUrl).then(r=>r.ok?r.json():null).catch(()=>null)]);if(!w?.current)return;const cur=w.current,times=w.hourly?.time||[],pArr=w.hourly?.pressure_msl||[],wArr=w.hourly?.wind_speed_10m||[],dArr=w.hourly?.wind_direction_10m||[],wvArr=m?.hourly?.wave_height||[],airArr=w.hourly?.temperature_2m||[],cloudArr=w.hourly?.cloud_cover||[],seaArr=m?.hourly?.sea_surface_temperature||[];const idx=times.findIndex(t=>t.startsWith((cur.time||'').slice(0,13)));const pDiff=idx>=3&&pArr[idx]!=null&&pArr[idx-3]!=null?pArr[idx]-pArr[idx-3]:0;live[s.id]={dir:windName(cur.wind_direction_10m??0),wind:cur.wind_speed_10m??18,gust:cur.wind_gusts_10m??24,pressure:cur.pressure_msl??1013,trend:getTrend(pDiff),wave:s.fresh?0:(m?.current?.wave_height??0.5),temp:s.fresh?null:(m?.current?.sea_surface_temperature??null),air:cur.temperature_2m??14,cloud:cur.cloud_cover??40};const map={},hMap={};times.forEach((t,i)=>{const k=t.slice(0,10);(map[k]||(map[k]={w:[],d:[],p:[],wv:[],air:[],cloud:[],sea:[]})).w.push(wArr[i]);map[k].d.push(dArr[i]);map[k].p.push(pArr[i]);map[k].wv.push(wvArr[i]);map[k].air.push(airArr[i]);map[k].cloud.push(cloudArr[i]);map[k].sea.push(seaArr[i]);(hMap[k]||(hMap[k]=[])).push({dir:windName(dArr[i]??0),wind:Math.round(wArr[i]??0),pressure:pArr[i]??1013,wave:s.fresh?0:Number((wvArr[i]??0).toFixed(1)),air:airArr[i]??14,seaTemp:s.fresh?null:seaArr[i]})});forecasts[s.id]={};hourlyForecasts[s.id]=hMap;Object.entries(map).forEach(([k,v])=>{const avg=a=>{const clean=a.filter(x=>x!=null&&!Number.isNaN(x));return clean.length?clean.reduce((x,y)=>x+y,0)/clean.length:null};const pFirst=v.p.find(x=>x!=null),pLast=[...v.p].reverse().find(x=>x!=null);forecasts[s.id][k]={dir:windName(avg(v.d)??0),wind:Math.round(avg(v.w)??0),pressure:Math.round(avg(v.p)??1013),trend:getTrend((pLast??1013)-(pFirst??1013)),wave:s.fresh?0:Number((avg(v.wv)??0).toFixed(1)),air:avg(v.air)??14,cloud:avg(v.cloud)??40,seaTemp:s.fresh?null:avg(v.sea)}})}));const n=Object.keys(live).length;st.className=n?'status ok':'status';st.innerHTML=`<i class="dot"></i> ${n?`Canlı (${n}/${spots.length})`:'Yedek mod'}`;$('updated').textContent=new Date().toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'})}catch{st.className='status';st.innerHTML='<i class="dot"></i> Hata'}finally{btn.disabled=false;render();if(activeDetailSpotId&&$('modal').classList.contains('show'))renderDetailForecast()}}
 
 function simRead(){manual=true;sim={dir:$('sDir').value,wind:+$('sWind').value,pressure:+$('sPress').value,trend:$('sTrend').value,wave:+$('sWave').value,temp:+$('sTemp').value,time:$('sTime').value,moon:$('sMoon').value};$('sWindV').textContent=sim.wind+' km/sa';$('sPressV').textContent=sim.pressure+' hPa';$('sWaveV').textContent=sim.wave.toFixed(1)+' m';$('sTempV').textContent=sim.temp+'°C';$('status').className='status';$('status').innerHTML='<i class="dot"></i> Simülasyon';render()}
 function setPreset(t){Object.assign(sim,t==='storm'?{dir:'Lodos',wind:24,pressure:1007,trend:'düşüyor',wave:1,temp:17,time:'safak',moon:'Yeni Ay'}:{dir:'Poyraz',wind:32,pressure:1023,trend:'sabit',wave:1.2,temp:15,time:'gunbatimi',moon:'İlk Dördün'});['sDir','sWind','sPress','sTrend','sWave','sTemp','sTime','sMoon'].forEach(k=>{const map={sDir:'dir',sWind:'wind',sPress:'pressure',sTrend:'trend',sWave:'wave',sTemp:'temp',sTime:'time',sMoon:'moon'};$(k).value=sim[map[k]]});simRead()}
